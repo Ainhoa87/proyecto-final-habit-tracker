@@ -3,12 +3,14 @@ import 'habit_log.dart';
 import 'daily_objective.dart';
 
 class DailyTrack {
-  const DailyTrack({
+  DailyTrack({
     this.id = 0,
-    required this.date,
-    this.habitLogs = const [],
-    this.objectives = const [],
-  });
+    required String date,
+    List<HabitLog> habitLogs = const [],
+    List<DailyObjective> objectives = const [],
+  }) : date = DateValidator.normalizeOrThrow(date),
+       habitLogs = List.unmodifiable(habitLogs),
+       objectives = List.unmodifiable(objectives);
 
   final int id;
   final String date;
