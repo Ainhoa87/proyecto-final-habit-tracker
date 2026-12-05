@@ -1,0 +1,68 @@
+name: Flutter CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verificacion:
+    name: Verificación
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v6
+
+      - name: Configurar Flutter estable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: false
+
+      - name: Obtener dependencias
+        run: flutter pub get
+
+      - name: Analizar
+        run: flutter analyze
+
+      - name: Ejecutar pruebas con cobertura
+        run: flutter test --coverage
+
+      - name: Compilar APK de depuración
+        run: flutter build apk --debug
+
+      # Los jobs usan runners aislados; se transfiere el APK validado a entrega.
+      - name: Preparar APK para entrega
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: apk-validado
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  entrega:
+    name: Entrega de APK
+    needs: verificacion
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar APK validado
+        uses: actions/download-artifact@v8
+        with:
+          name: apk-validado
+          path: artefacto
+
+      - name: Subir APK compilado
+        uses: actions/upload-artifact@v7
+        with:
+          name: habit-tracker-apk-debug
+          path: artefacto/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
