@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "ritmo-demo": {
+      "type": "stdio",
+      "command": "uv",
+      "args": [
+        "run",
+        "--with",
+        "mcp==2.3.0",
+        "python",
+        "mcp_server/server.py"
+      ],
+      "cwd": "."
+    }
+  }
+}

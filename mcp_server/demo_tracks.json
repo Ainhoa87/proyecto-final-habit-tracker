@@ -1,0 +1,92 @@
+{
+  "habits": [
+    {"id": 1, "name": "Lectura diaria", "order_index": 0},
+    {"id": 2, "name": "Movimiento consciente", "order_index": 1},
+    {"id": 3, "name": "Hidratación", "order_index": 2},
+    {"id": 4, "name": "Descanso suficiente", "order_index": 3}
+  ],
+  "tracks": [
+    {
+      "date": "2025-01-15",
+      "habit_logs": [
+        {"habit_id": 1, "is_completed": true},
+        {"habit_id": 2, "is_completed": false},
+        {"habit_id": 3, "is_completed": true},
+        {"habit_id": 4, "is_completed": false}
+      ],
+      "objectives": [
+        {"text": "Ordenar el espacio de estudio", "is_completed": false}
+      ]
+    },
+    {
+      "date": "2025-02-03",
+      "habit_logs": [
+        {"habit_id": 1, "is_completed": true},
+        {"habit_id": 2, "is_completed": false},
+        {"habit_id": 3, "is_completed": false},
+        {"habit_id": 4, "is_completed": false}
+      ],
+      "objectives": [
+        {"text": "Preparar la agenda semanal", "is_completed": true}
+      ]
+    },
+    {
+      "date": "2025-02-28",
+      "habit_logs": [
+        {"habit_id": 1, "is_completed": true},
+        {"habit_id": 2, "is_completed": true},
+        {"habit_id": 3, "is_completed": true},
+        {"habit_id": 4, "is_completed": false}
+      ],
+      "objectives": []
+    },
+    {
+      "date": "2025-03-01",
+      "habit_logs": [
+        {"habit_id": 1, "is_completed": true},
+        {"habit_id": 2, "is_completed": true},
+        {"habit_id": 3, "is_completed": true},
+        {"habit_id": 4, "is_completed": false}
+      ],
+      "objectives": [
+        {"text": "Planear la semana", "is_completed": true},
+        {"text": "Leer un capítulo", "is_completed": false}
+      ]
+    },
+    {
+      "date": "2025-03-02",
+      "habit_logs": [
+        {"habit_id": 1, "is_completed": true},
+        {"habit_id": 2, "is_completed": true},
+        {"habit_id": 3, "is_completed": true},
+        {"habit_id": 4, "is_completed": true}
+      ],
+      "objectives": [
+        {"text": "Dejar lista la ropa de ejercicio", "is_completed": true}
+      ]
+    },
+    {
+      "date": "2025-03-03",
+      "habit_logs": [
+        {"habit_id": 1, "is_completed": true},
+        {"habit_id": 2, "is_completed": true},
+        {"habit_id": 3, "is_completed": false},
+        {"habit_id": 4, "is_completed": false}
+      ],
+      "objectives": []
+    },
+    {
+      "date": "2025-03-10",
+      "habit_logs": [
+        {"habit_id": 1, "is_completed": true},
+        {"habit_id": 2, "is_completed": true},
+        {"habit_id": 3, "is_completed": false},
+        {"habit_id": 4, "is_completed": true}
+      ],
+      "objectives": [
+        {"text": "Revisar el plan de lectura", "is_completed": true},
+        {"text": "Preparar una caminata", "is_completed": true}
+      ]
+    }
+  ]
+}
