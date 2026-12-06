@@ -1,0 +1,49 @@
+name: Publicar APK en una release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: Etiqueta de la release existente (por ejemplo v1.0)
+        required: true
+        default: v1.0
+
+permissions:
+  contents: write
+
+jobs:
+  attach-apk:
+    name: Compilar y adjuntar APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del código seleccionado en Actions
+        uses: actions/checkout@v6
+
+      - name: Configurar Flutter estable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: false
+
+      - name: Obtener dependencias
+        run: flutter pub get
+
+      - name: Compilar APK de release
+        run: flutter build apk --release
+
+      - name: Compilar versión web
+        run: flutter build web --release
+
+      - name: Empaquetar versión web
+        working-directory: build/web
+        run: zip -qr ../../ritmo-web-release.zip .
+
+      - name: Adjuntar APK a la release existente
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag_name }}
+        run: >-
+          gh release upload "$RELEASE_TAG"
+          build/app/outputs/flutter-apk/app-release.apk
+          ritmo-web-release.zip
+          --clobber --repo "$GITHUB_REPOSITORY"

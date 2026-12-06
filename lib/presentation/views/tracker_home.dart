@@ -8,6 +8,7 @@ import '../viewmodels/tracker_view_model.dart';
 import 'analytics_view.dart';
 import 'calendar_view.dart';
 import 'daily_view.dart';
+import 'habit_management_view.dart';
 
 class TrackerHome extends StatefulWidget {
   const TrackerHome({super.key, required this.viewModel});
@@ -36,6 +37,18 @@ class _TrackerHomeState extends State<TrackerHome> {
       final viewModel = widget.viewModel;
       return Scaffold(
         appBar: AppBar(
+          actions: [
+            IconButton(
+              key: const ValueKey('manage-habits'),
+              tooltip: 'Administrar hábitos',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => HabitManagementView(viewModel: viewModel),
+                ),
+              ),
+              icon: const Icon(Icons.tune_rounded),
+            ),
+          ],
           title: Row(
             children: [
               Container(

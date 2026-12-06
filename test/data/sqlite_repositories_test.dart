@@ -69,6 +69,22 @@ void main() {
     );
   });
 
+  test(
+    'reorders every active habit atomically and normalizes its position',
+    () async {
+      final active = await habitRepository.listActiveFor(DateOnly(2025, 1, 1));
+      final reversedIds = active.reversed.map((habit) => habit.id).toList();
+
+      await habitRepository.reorder(reversedIds);
+
+      final reordered = await habitRepository.listActiveFor(
+        DateOnly(2025, 1, 1),
+      );
+      expect(reordered.map((habit) => habit.id), reversedIds);
+      expect(reordered.map((habit) => habit.orderIndex), [0, 1, 2, 3, 4, 5, 6]);
+    },
+  );
+
   test('upserts a date once and keeps its child rows consistent', () async {
     final habitId = (await habitRepository.listOrdered()).first.id;
     final snapshot = _snapshot(

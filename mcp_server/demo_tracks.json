@@ -87,6 +87,28 @@
         {"text": "Revisar el plan de lectura", "is_completed": true},
         {"text": "Preparar una caminata", "is_completed": true}
       ]
+    },
+    {
+      "date": "2026-12-05",
+      "habit_logs": [
+        {"habit_id": 1, "is_completed": true},
+        {"habit_id": 2, "is_completed": true},
+        {"habit_id": 3, "is_completed": true},
+        {"habit_id": 4, "is_completed": false}
+      ],
+      "objectives": [
+        {"text": "Revisar el plan semanal", "is_completed": true}
+      ]
+    },
+    {
+      "date": "2026-12-06",
+      "habit_logs": [
+        {"habit_id": 1, "is_completed": true},
+        {"habit_id": 2, "is_completed": true},
+        {"habit_id": 3, "is_completed": false},
+        {"habit_id": 4, "is_completed": true}
+      ],
+      "objectives": []
     }
   ]
 }

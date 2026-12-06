@@ -10,7 +10,7 @@ Personas que desean construir o mantener rutinas —por ejemplo, estudiantes y a
 
 ## Alcance del MVP
 
-La primera versión permitirá administrar hábitos recurrentes y objetivos puntuales, y registrar diariamente su cumplimiento. Calculará métricas de progreso diario y mensual, presentará el historial de registros y permitirá revisar el avance en el tiempo. Incluirá controles preventivos: solicitará confirmación explícita antes de borrar un track, sobrescribir un día ya registrado o archivar un hábito, para reducir pérdidas accidentales de información.
+La primera versión permitirá administrar hábitos recurrentes (crear, editar, reordenar y archivar) y objetivos puntuales, y registrar diariamente su cumplimiento. Calculará métricas de progreso diario y mensual, presentará el historial de registros y permitirá revisar el avance en el tiempo. Incluirá controles preventivos: solicitará confirmación explícita antes de borrar un track, sobrescribir un día ya registrado o archivar un hábito, para reducir pérdidas accidentales de información. Es una aplicación de seguimiento local, no un chatbot sobre una API.
 
 ## Fuera del MVP
 

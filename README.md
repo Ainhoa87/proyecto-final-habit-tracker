@@ -6,7 +6,8 @@ Los datos de la aplicación se guardan localmente en SQLite. No hay cuentas ni
 sincronización con un servicio remoto.
 
 Incluye tres vistas —Hoy, Calendario y Analítica—, siete hábitos iniciales,
-calificación diaria y resúmenes por hábito. Borrar un track, sobrescribir una
+administración de hábitos (crear, editar, reordenar y archivar), calificación
+diaria y resúmenes por hábito. Borrar un track, sobrescribir una
 fecha guardada y archivar un hábito requieren confirmación a través de
 `ActionGuardService`. El servidor MCP incluido es independiente de la base de
 datos de la aplicación: ofrece tres consultas de solo lectura sobre datos
@@ -47,6 +48,8 @@ Más detalles: [arquitectura](docs/arquitectura.md), [contratos de datos](docs/a
 - Para el servidor MCP: Python 3.11 o posterior.
 - Para probar MCP Inspector: Node.js con `npx`. La configuración alternativa
   para Windows también usa `uv`.
+- El repositorio incluye `.env.example`; la aplicación no necesita variables de
+  entorno. Los archivos `.env` locales están ignorados por Git.
 
 ## Instalar y ejecutar la aplicación
 
@@ -72,12 +75,19 @@ flutter analyze
 flutter test
 ```
 
-La CI también verifica cobertura y compila el APK de depuración:
+La CI ejecuta también las pruebas `pytest` del servidor MCP, verifica cobertura
+Flutter y compila el APK de depuración:
 
 ```shell
 flutter test --coverage
 flutter build apk --debug
 ```
+
+Para adjuntar los binarios a una versión ya publicada, abre **Actions →
+Publicar APK en una release → Run workflow** en GitHub, ejecútalo desde `main` e
+indica la etiqueta (`v1.0` por defecto). El workflow compila el APK y la versión
+web, y adjunta `app-release.apk` y `ritmo-web-release.zip` a esa release,
+reemplazando adjuntos previos con esos nombres.
 
 ## Servidor MCP
 

@@ -4,7 +4,7 @@
 
 La aplicación se organiza en las tres capas de `AGENTS.md`: `presentation/`, `domain/` y `data/`. Se propone Flutter para construir la interfaz multiplataforma desde una sola base de código, y SQLite mediante `sqflite` para conservar hábitos e historial localmente. Al no depender de un servidor o servicio de sincronización, el MVP puede funcionar sin conexión ni costos recurrentes de infraestructura. SQLite ofrece transacciones locales y consultas reproducibles; combinadas con reglas de dominio puras, las mismas entradas y el mismo estado producen las mismas métricas.
 
-`sqflite` es la elección para las plataformas de despliegue donde su adaptador esté configurado. Esta es una decisión de arquitectura: el proyecto todavía no incorpora `sqflite` como dependencia.
+`sqflite` está integrado como dependencia para Android, iOS y escritorio compatible. La aplicación usa adaptadores de plataforma para SQLite nativo, FFI en VM y SQLite web en navegador. `DatabaseHelper` crea el esquema, habilita claves foráneas y siembra siete hábitos iniciales solo cuando la tabla está vacía.
 
 ## Capas y flujo
 
@@ -13,17 +13,15 @@ flowchart LR
   subgraph Presentation["presentation/ — Flutter"]
     Widgets[Widgets]
     VM[ViewModels / Controllers]
-    Guard[ActionGuardService<br/>Checkpoint Human-in-the-Loop]
     Widgets --> VM
-    VM --> Guard
   end
 
   subgraph Domain["domain/ — Dart puro"]
-    UseCases[Casos de uso]
+    Guard[ActionGuardService<br/>Checkpoint Human-in-the-Loop]
+    Metrics[Casos de uso y métricas]
     Entities[Entidades inmutables<br/>y métricas puras]
     Ports[Contratos de repositorio]
-    UseCases --> Entities
-    UseCases --> Ports
+    Metrics --> Entities
   end
 
   subgraph Data["data/ — persistencia"]
@@ -32,47 +30,44 @@ flowchart LR
     Repos --> DB
   end
 
-  VM -->|comandos y consultas| UseCases
-  UseCases -->|flujo de ejecución por contratos| Repos
+  VM -->|cálculo de métricas| Metrics
+  VM -->|autorización de acciones destructivas| Guard
+  VM -->|consultas y mutaciones mediante contratos| Ports
   Repos -.->|implementan| Ports
 ```
 
 - **`presentation/`:** Widgets, ViewModels/Controllers y coordinación de interacciones. Presenta los resultados del dominio; no contiene fórmulas de negocio ni SQL.
-- **`domain/`:** entidades inmutables, reglas y métricas, casos de uso y contratos de repositorio. No importa Flutter ni SQLite. Los cálculos diarios y mensuales son Dart puro.
+- **`domain/`:** entidades inmutables, reglas y métricas, casos de uso y contratos de repositorio. `ManageHabits` coordina altas, edición, orden y archivo. No importa Flutter ni SQLite. Los cálculos diarios y mensuales son Dart puro.
 - **`data/`:** implementaciones de los contratos con SQLite, mapeo de filas a entidades y transacciones. No decide políticas de presentación.
 
-El flujo del diagrama representa llamadas en ejecución: los casos de uso solicitan datos mediante contratos del dominio y los repositorios de `data/` los implementan. La dependencia de compilación va en sentido inverso para esos contratos: `data/` conoce las interfaces, mientras que `domain/` no conoce SQLite.
+El ViewModel coordina las consultas y mutaciones a través de los contratos de repositorio, y usa los cálculos puros del dominio para presentar métricas. `data/` implementa los contratos; `domain/` no conoce SQLite ni Flutter.
 
 ## Freno preventivo: `ActionGuardService`
 
-`ActionGuardService` vive en la coordinación de presentación porque necesita mostrar la solicitud y recibir una decisión humana. Borrar un track diario, reemplazar una fecha guardada y archivar un hábito pasan por este checkpoint antes de invocar el caso de uso que muta datos. La solicitud muestra la acción y su impacto. Confirmar explícitamente permite continuar; cancelar, cerrar el diálogo o no responder conserva el estado previo.
+`ActionGuardService` vive en `lib/domain/services/action_guard_service.dart`. Mantiene la regla de autorización y registra acción, decisión e impacto sin datos sensibles. La capa de presentación muestra los diálogos y entrega la respuesta humana al servicio. Borrar un track, reemplazar una fecha guardada y archivar un hábito pasan por este checkpoint antes de invocar el repositorio que muta datos. Cancelar, cerrar el diálogo o no responder conserva el estado previo.
 
 ```mermaid
 sequenceDiagram
   actor Usuario
   participant UI as ViewModel / Controller
   participant Guard as ActionGuardService
-  participant UC as Caso de uso
   participant Repo as Repositorio SQLite
 
   Usuario->>UI: Solicita borrar, reemplazar o archivar
-  UI->>Guard: Solicita confirmación e informa el impacto
-  Guard->>Usuario: Muestra acción, fecha/hábito e impacto
+  UI->>Usuario: Muestra AlertDialog con acción e impacto
+  Usuario-->>UI: Confirma o cancela
+  UI->>Guard: Evalúa decisión explícita
   alt Confirmación explícita
-    Usuario->>Guard: Confirma
     Guard-->>UI: Acción autorizada
-    UI->>UC: Ejecuta operación
-    UC->>Repo: Mutación en transacción
-    Repo-->>UC: Resultado
-    UC-->>UI: Éxito
+    UI->>Repo: Mutación con autorización
+    Repo-->>UI: Resultado
   else Cancelar, cerrar o no responder
-    Usuario->>Guard: Cancela o cierra
     Guard-->>UI: Acción denegada
     UI-->>Usuario: Datos sin cambios
   end
 ```
 
-La interfaz no debe llamar directamente al método de repositorio para una operación protegida. El caso de uso recibe la operación solamente tras la confirmación; una cancelación no inicia ninguna mutación.
+La interfaz no llama directamente al repositorio para una operación protegida. El ViewModel solicita una autorización al servicio y el repositorio valida y consume esa autorización antes de mutar; una cancelación no inicia ninguna mutación.
 
 ## Decisiones arquitectónicas (ADR)
 

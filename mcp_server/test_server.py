@@ -18,7 +18,12 @@ from mcp_server.server import (
 
 
 def test_lista_solo_meses_con_tracks_en_orden() -> None:
-    assert listar_meses_disponibles() == ["2025-01", "2025-02", "2025-03"]
+    assert listar_meses_disponibles() == [
+        "2025-01",
+        "2025-02",
+        "2025-03",
+        "2026-12",
+    ]
 
 
 def test_resumen_mensual_calcula_metricas_del_mes_completo() -> None:
@@ -47,6 +52,18 @@ def test_resumen_rechaza_periodos_invalidos(periodo: str) -> None:
 def test_resumen_rechaza_mes_sin_tracks() -> None:
     with pytest.raises(ValueError, match="No hay tracks"):
         consultar_resumen_mensual("2024-12")
+
+
+def test_consultar_periodo_de_demostracion_2026_12() -> None:
+    resumen = consultar_resumen_mensual("2026-12")
+
+    assert resumen["periodo"] == "2026-12"
+    assert resumen["dias_registrados"] == 2
+    assert resumen["dias_completados"] == 0
+
+    detalle = consultar_dia("2026-12-05")
+    assert detalle["fecha"] == "2026-12-05"
+    assert detalle["objetivos"][0]["texto"] == "Revisar el plan semanal"
 
 
 def test_consultar_dia_devuelve_habitos_objetivos_y_metricas() -> None:
