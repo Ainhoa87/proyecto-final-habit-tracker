@@ -8,6 +8,7 @@ import '../../domain/repositories/repository_contracts.dart';
 import '../../domain/services/action_guard_service.dart';
 import '../../domain/usecases/calculate_daily_metrics.dart';
 import '../../domain/usecases/calculate_monthly_summary.dart';
+import '../../domain/usecases/manage_habits.dart';
 import '../../domain/value_objects/date_only.dart';
 
 enum SaveTrackStatus { saved, confirmationRequired, failed }
@@ -49,6 +50,10 @@ class TrackerViewModel extends ChangeNotifier {
        _trackRepository = trackRepo,
        _actionGuardService = guardService,
        _clock = clock ?? DateTime.now {
+    _habitManagement = ManageHabits(
+      repository: habitRepo,
+      actionGuard: guardService,
+    );
     final today = _clock();
     _selectedDate = DateOnly(today.year, today.month, today.day);
     _selectedYear = today.year;
@@ -59,6 +64,7 @@ class TrackerViewModel extends ChangeNotifier {
   final DailyTrackRepository _trackRepository;
   final ActionGuardService _actionGuardService;
   final DateTime Function() _clock;
+  late final ManageHabits _habitManagement;
   final CalculateDailyMetrics _dailyMetrics = CalculateDailyMetrics();
   final CalculateMonthlySummary _monthlySummaryUseCase =
       CalculateMonthlySummary();
@@ -71,6 +77,7 @@ class TrackerViewModel extends ChangeNotifier {
   bool _isSaving = false;
   String? _errorMessage;
   String? _objectiveError;
+  String? _habitError;
   List<Habit> _dailyHabits = const [];
   Map<int, bool> _habitCompletion = const {};
   List<DailyObjective> _objectives = const [];
@@ -85,10 +92,14 @@ class TrackerViewModel extends ChangeNotifier {
   bool get isSaving => _isSaving;
   String? get errorMessage => _errorMessage;
   String? get objectiveError => _objectiveError;
+  String? get habitError => _habitError;
   DateOnly get selectedDate => _selectedDate;
   int get selectedYear => _selectedYear;
   int get selectedMonth => _selectedMonth;
   List<Habit> get dailyHabits => List.unmodifiable(_dailyHabits);
+  List<Habit> get activeHabits => List.unmodifiable(
+    _allHabits.where((habit) => habit.archivedDate == null),
+  );
   List<DailyObjective> get objectives => List.unmodifiable(_objectives);
   int get completedHabitCount =>
       _dailyHabits.where((habit) => isHabitCompleted(habit.id)).length;
@@ -280,6 +291,111 @@ class TrackerViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool> createHabit(String name) async {
+    final normalized = name.trim();
+    if (!_isValidHabitName(normalized)) return false;
+    if (_isSaving) return false;
+
+    _isSaving = true;
+    _habitError = null;
+    notifyListeners();
+    try {
+      final orderIndex = activeHabits.fold<int>(
+        0,
+        (next, habit) => habit.orderIndex >= next ? habit.orderIndex + 1 : next,
+      );
+      final now = _clock();
+      await _habitManagement.create(
+        name: normalized,
+        createdDate: DateOnly(now.year, now.month, now.day),
+        orderIndex: orderIndex,
+      );
+      await _reloadAfterHabitChange();
+      return true;
+    } catch (_) {
+      _habitError = 'No se pudo crear el hábito. Inténtalo de nuevo.';
+      return false;
+    } finally {
+      _isSaving = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> updateHabit(int habitId, String name) async {
+    final normalized = name.trim();
+    if (!_isValidHabitName(normalized)) return false;
+    if (_isSaving) return false;
+    final habit = _habitById(habitId);
+    if (habit == null || habit.archivedDate != null) return false;
+
+    _isSaving = true;
+    _habitError = null;
+    notifyListeners();
+    try {
+      await _habitManagement.rename(habit, normalized);
+      await _reloadAfterHabitChange();
+      return true;
+    } catch (_) {
+      _habitError = 'No se pudo actualizar el hábito. Inténtalo de nuevo.';
+      return false;
+    } finally {
+      _isSaving = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> reorderHabits(List<int> orderedHabitIds) async {
+    if (_isSaving) return false;
+    _isSaving = true;
+    _habitError = null;
+    notifyListeners();
+    try {
+      await _habitManagement.reorder(orderedHabitIds);
+      await _reloadAfterHabitChange();
+      return true;
+    } catch (_) {
+      _habitError = 'No se pudo cambiar el orden de los hábitos.';
+      return false;
+    } finally {
+      _isSaving = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> archiveHabit(int habitId, {required bool confirmed}) async {
+    if (_isSaving) return false;
+    final habit = _habitById(habitId);
+    if (habit == null || habit.archivedDate != null) return false;
+
+    if (!confirmed) {
+      await _habitManagement.archive(
+        habitId: habitId,
+        archivedDate: _today,
+        confirmed: false,
+      );
+      return false;
+    }
+
+    _isSaving = true;
+    _habitError = null;
+    notifyListeners();
+    try {
+      await _habitManagement.archive(
+        habitId: habitId,
+        archivedDate: _today,
+        confirmed: true,
+      );
+      await _reloadAfterHabitChange();
+      return true;
+    } catch (_) {
+      _habitError = 'No se pudo archivar el hábito. Inténtalo de nuevo.';
+      return false;
+    } finally {
+      _isSaving = false;
+      notifyListeners();
+    }
+  }
+
   Future<SaveTrackStatus> saveTrack({bool confirmOverwrite = false}) async {
     if (_isSaving) return SaveTrackStatus.failed;
     _isSaving = true;
@@ -428,6 +544,35 @@ class TrackerViewModel extends ChangeNotifier {
   );
 
   Future<void> _reloadAfterTrackChange() async {
+    await _loadDailyTrack();
+    await _loadMonth();
+  }
+
+  bool _isValidHabitName(String name) {
+    if (name.isNotEmpty && name.length <= 100) {
+      _habitError = null;
+      return true;
+    }
+    _habitError = name.isEmpty
+        ? 'Escribe el nombre del hábito.'
+        : 'El nombre no puede superar los 100 caracteres.';
+    notifyListeners();
+    return false;
+  }
+
+  Habit? _habitById(int id) {
+    for (final habit in _allHabits) {
+      if (habit.id == id) return habit;
+    }
+    return null;
+  }
+
+  DateOnly get _today {
+    final now = _clock();
+    return DateOnly(now.year, now.month, now.day);
+  }
+
+  Future<void> _reloadAfterHabitChange() async {
     await _loadDailyTrack();
     await _loadMonth();
   }

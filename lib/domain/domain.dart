@@ -6,5 +6,6 @@ export 'entities/habit_log.dart';
 export 'entities/daily_objective.dart';
 export 'usecases/calculate_daily_metrics.dart';
 export 'usecases/calculate_monthly_summary.dart';
+export 'usecases/manage_habits.dart';
 export 'services/action_guard_service.dart';
 export 'repositories/repository_contracts.dart';

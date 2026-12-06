@@ -75,6 +75,38 @@ class SqliteHabitRepository implements HabitRepository {
       });
 
   @override
+  Future<void> reorder(List<int> orderedHabitIds) =>
+      _storageOperation('reorder habits', () async {
+        final db = await _databaseHelper.database;
+        await db.transaction((txn) async {
+          final activeRows = await txn.query(
+            'habits',
+            columns: ['id'],
+            where: 'archived_date IS NULL',
+            orderBy: 'order_index ASC, id ASC',
+          );
+          final activeIds = activeRows.map((row) => row['id']! as int).toList();
+          if (orderedHabitIds.length != activeIds.length ||
+              orderedHabitIds.toSet().length != activeIds.length ||
+              !orderedHabitIds.toSet().containsAll(activeIds)) {
+            throw ArgumentError.value(
+              orderedHabitIds,
+              'orderedHabitIds',
+              'Must contain every active habit exactly once',
+            );
+          }
+          for (var index = 0; index < orderedHabitIds.length; index++) {
+            await txn.update(
+              'habits',
+              {'order_index': index},
+              where: 'id = ? AND archived_date IS NULL',
+              whereArgs: [orderedHabitIds[index]],
+            );
+          }
+        });
+      });
+
+  @override
   Future<void> archive(
     int habitId,
     DateOnly archivedDate, {

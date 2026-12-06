@@ -74,6 +74,7 @@ abstract interface class HabitRepository {
   Future<List<Habit>> listActiveFor(DateOnly date);
   Future<Habit> create(HabitDraft draft);
   Future<void> update(Habit habit);
+  Future<void> reorder(List<int> orderedHabitIds);
   Future<void> archive(
     int habitId,
     DateOnly archivedDate, {

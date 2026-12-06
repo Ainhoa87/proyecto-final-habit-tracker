@@ -12,6 +12,26 @@ permissions:
   contents: read
 
 jobs:
+  mcp:
+    name: Pruebas del servidor MCP
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v6
+
+      - name: Configurar Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: mcp_server/requirements.txt
+
+      - name: Instalar dependencias MCP
+        run: python -m pip install -r mcp_server/requirements.txt
+
+      - name: Ejecutar pruebas MCP
+        run: python -m pytest mcp_server/test_server.py
+
   verificacion:
     name: Verificación
     runs-on: ubuntu-latest

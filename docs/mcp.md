@@ -25,6 +25,11 @@ formato y las consultas sin resultados producen `ValueError`.
   `mejor_habito`, `peor_habito`, `dias_completados` y `dias_registrados`.
 - `consultar_dia(fecha)` devuelve hábitos, objetivos y métricas diarias.
 
+El conjunto sintético incluye datos de `2026-12`, además de los periodos de 2025.
+Por ejemplo, `consultar_resumen_mensual("2026-12")` devuelve el resumen y
+`consultar_dia("2026-12-05")` devuelve un track de demostración. Una fecha válida
+sin track continúa produciendo `ValueError`.
+
 Las calificaciones y tasas son números entre `0.0` y `1.0`. El resumen mensual
 promedia los días reales del calendario; un día sin track cuenta como cero. Los
 porcentajes por hábito usan como denominador la cantidad real de días del mes.

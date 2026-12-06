@@ -1,33 +1,36 @@
 # API local y esquema SQLite
 
-Esta API es interna a la aplicación; no es una API HTTP. `data/` implementa los repositorios de almacenamiento local y `domain/` declara las entidades y contratos que usan los casos de uso. Los nombres de tabla se muestran tal como se crearán en SQLite.
+Esta es una API interna de Dart para persistencia local; no expone endpoints HTTP.
+Las interfaces de `lib/domain/repositories/repository_contracts.dart` las implementan
+los repositorios en `lib/data/repositories/`. El esquema de esta página refleja
+las tablas creadas por `DatabaseHelper` en `lib/data/database_helper.dart`.
 
-## Relaciones
+## Tablas y relaciones
 
 ```mermaid
 erDiagram
-  Habit ||--o{ HabitLog : registra
-  DailyTrack ||--o{ HabitLog : contiene
-  DailyTrack ||--o{ DailyObjective : contiene
+  habits ||--o{ habit_logs : tiene
+  daily_tracks ||--o{ habit_logs : contiene
+  daily_tracks ||--o{ daily_objectives : contiene
 
-  Habit {
+  habits {
     INTEGER id PK
     TEXT name
     INTEGER order_index
     TEXT created_date
     TEXT archived_date
   }
-  DailyTrack {
+  daily_tracks {
     INTEGER id PK
     TEXT date UK
   }
-  HabitLog {
+  habit_logs {
     INTEGER id PK
     INTEGER daily_track_id FK
     INTEGER habit_id FK
     INTEGER is_completed
   }
-  DailyObjective {
+  daily_objectives {
     INTEGER id PK
     INTEGER daily_track_id FK
     TEXT text
@@ -35,61 +38,19 @@ erDiagram
   }
 ```
 
-`HabitLog` guarda el estado de un hábito en un track diario. `DailyObjective` guarda cada objetivo puntual de la fecha de su track. La fecha de un objetivo se obtiene mediante la relación con `DailyTrack`, evitando duplicar el valor.
+Los nombres anteriores son los nombres literales de las tablas y columnas de SQLite.
+`daily_tracks.date` es único y se valida como una fecha real `YYYY-MM-DD`.
+Los campos booleanos usan `INTEGER` (`0` = falso, `1` = verdadero).
+Textos de hábitos y objetivos admiten entre 1 y 100 caracteres después de `trim()`.
+Las claves foráneas están habilitadas y los índices son `habits_order_index_idx`,
+`habit_logs_habit_id_idx` y `daily_objectives_track_id_idx`.
 
-## Esquema relacional
+El borrado confirmado de un track elimina sus registros relacionados mediante
+`ON DELETE CASCADE`. Un hábito se archiva con `archived_date` y se conserva para
+el historial; sus registros anteriores no se eliminan. Los siete hábitos iniciales
+se insertan solo si `habits` está vacía.
 
-Los campos de fecha guardan texto con forma `YYYY-MM-DD`. SQLite verifica la forma básica; el dominio también valida que sea una fecha real del calendario. Los booleanos se almacenan como `INTEGER` (`0` = falso, `1` = verdadero). La validación de textos en la aplicación rechaza `trim().isEmpty` y más de 100 caracteres.
-
-```sql
-CREATE TABLE Habit (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 100),
-  order_index INTEGER NOT NULL DEFAULT 0,
-  created_date TEXT NOT NULL
-    CHECK (created_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
-  archived_date TEXT
-    CHECK (archived_date IS NULL OR archived_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
-  CHECK (archived_date IS NULL OR archived_date >= created_date)
-);
-
-CREATE TABLE DailyTrack (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  "date" TEXT NOT NULL UNIQUE
-    CHECK ("date" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
-);
-
-CREATE TABLE HabitLog (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  daily_track_id INTEGER NOT NULL,
-  habit_id INTEGER NOT NULL,
-  is_completed INTEGER NOT NULL DEFAULT 0 CHECK (is_completed IN (0, 1)),
-  UNIQUE (daily_track_id, habit_id),
-  FOREIGN KEY (daily_track_id) REFERENCES DailyTrack(id) ON DELETE CASCADE,
-  FOREIGN KEY (habit_id) REFERENCES Habit(id) ON DELETE RESTRICT
-);
-
-CREATE TABLE DailyObjective (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  daily_track_id INTEGER NOT NULL,
-  text TEXT NOT NULL CHECK (length(trim(text)) BETWEEN 1 AND 100),
-  is_completed INTEGER NOT NULL DEFAULT 0 CHECK (is_completed IN (0, 1)),
-  FOREIGN KEY (daily_track_id) REFERENCES DailyTrack(id) ON DELETE CASCADE
-);
-
-CREATE INDEX HabitLog_habit_id_idx ON HabitLog(habit_id);
-CREATE INDEX DailyObjective_track_id_idx ON DailyObjective(daily_track_id);
-```
-
-La unicidad de `(daily_track_id, habit_id)` evita registrar dos estados para el mismo hábito en la misma fecha. `order_index` no es único: los empates se resuelven por el menor índice según la regla de dominio. Los hábitos se archivan con `archived_date` y se conservan para el historial; no se borran físicamente en el flujo normal. El borrado confirmado de un `DailyTrack` elimina sus logs y objetivos relacionados mediante `ON DELETE CASCADE`.
-
-Un hábito está vigente en la fecha `d` cuando `created_date <= d` y (`archived_date IS NULL` o `d < archived_date`). El caso de uso valida esta vigencia al escribir `HabitLog`; un log ausente equivale a hábito no completado. La tasa mensual usa el número real de días del mes como denominador, tal como establece `spec/spec.md`; los registros no cambian ese denominador.
-
-En la inicialización de SQLite se debe activar `PRAGMA foreign_keys = ON`. Las versiones del esquema se gestionan con migraciones incrementales; una migración no debe borrar tracks o historial existentes.
-
-## Contratos de repositorio
-
-Los siguientes contratos son descriptivos y pertenecen a la API interna; no son código implementado todavía. `DateOnly` representa una fecha ya validada y normalizada. `DailyTrackSnapshot` agrupa el track y sus logs/objetivos para guardarlos atómicamente.
+## Contratos implementados
 
 ```dart
 abstract interface class HabitRepository {
@@ -97,7 +58,12 @@ abstract interface class HabitRepository {
   Future<List<Habit>> listActiveFor(DateOnly date);
   Future<Habit> create(HabitDraft draft);
   Future<void> update(Habit habit);
-  Future<void> archive(int habitId, DateOnly archivedDate);
+  Future<void> reorder(List<int> orderedHabitIds);
+  Future<void> archive(
+    int habitId,
+    DateOnly archivedDate, {
+    required ActionGuardResult authorization,
+  });
 }
 
 abstract interface class DailyTrackRepository {
@@ -106,37 +72,46 @@ abstract interface class DailyTrackRepository {
   Future<UpsertResult> upsertByDate(
     DailyTrackSnapshot snapshot, {
     required ExistingDatePolicy existingDatePolicy,
+    ActionGuardResult? authorization,
   });
-  Future<void> deleteByDate(DateOnly date);
-}
-
-abstract interface class HabitLogRepository {
-  Future<List<HabitLog>> listForTrack(int dailyTrackId);
-  Future<void> setCompletion(int dailyTrackId, int habitId, bool completed);
-}
-
-abstract interface class DailyObjectiveRepository {
-  Future<List<DailyObjective>> listForTrack(int dailyTrackId);
-  Future<DailyObjective> add(int dailyTrackId, ObjectiveDraft draft);
-  Future<void> update(DailyObjective objective);
+  Future<void> deleteByDate(
+    DateOnly date, {
+    required ActionGuardResult authorization,
+  });
 }
 ```
 
-- Los casos de uso acceden a estos contratos; solo `data/` contiene SQL y depende de `sqflite`.
-- `upsertByDate` inserta si no hay fecha. Si ya existe una instantánea idéntica, devuelve `unchanged` sin escribir. Si los datos difieren y la política es `preserveExisting`, devuelve `dateAlreadyExists` sin mutación. La política `replaceConfirmed` solo se utiliza después de una confirmación afirmativa de `ActionGuardService`; el reemplazo de track y filas relacionadas ocurre en una transacción.
-- `deleteByDate` se invoca únicamente después de la confirmación protegida. El archivado también pasa por `ActionGuardService`; conserva la fila de `Habit` y registra `archived_date`.
-- El caso de uso diario puede combinar track, logs y objetivos en una operación transaccional para que un error no deje un día parcialmente guardado.
-- La tasa diaria/mensual y `dailyScore` son cálculos de dominio, no métodos de almacenamiento.
+`HabitDraft` valida y normaliza el nombre. `DailyTrackSnapshot` envuelve un
+`DailyTrack` con sus `HabitLog` y `DailyObjective`. En esta versión no hay
+repositorios separados para logs u objetivos: el repositorio de tracks guarda y
+lee el agregado completo de forma transaccional.
 
-## Asincronía y errores
+`ManageHabits` coordina crear, renombrar, reordenar y archivar usando
+`HabitRepository`. Para archivar, evalúa la confirmación con
+`ActionGuardService` y entrega la autorización al repositorio.
 
-Todas las operaciones de almacenamiento retornan `Future`; las consultas y escrituras no bloquean la UI. Los ViewModels/Controllers esperan el resultado, exponen estado de carga y convierten los fallos en mensajes claros. Las métricas puras se calculan con los datos ya obtenidos.
+`listActiveFor(date)` devuelve hábitos cuya fecha de creación ya llegó y que
+no se habían archivado todavía en esa fecha. `listOrdered()` incluye los hábitos
+archivados y ordena por `order_index, id` para poder conservar el historial y
+presentar un orden estable.
 
-Los repositorios devuelven `null` para una búsqueda opcional sin resultado y listas vacías para colecciones vacías. Fallos de escritura o lectura se propagan como errores tipados de repositorio (`StorageException` o subtipos), conservando la causa técnica en `data/` sin mostrar SQL ni trazas al usuario. Como mínimo se distinguen:
+## Escritura protegida y resultados
 
-- **Conflicto de fecha (`dateAlreadyExists`):** resultado esperado al intentar crear sobre una fecha existente; no muta datos y permite solicitar confirmación antes de reintentar como reemplazo.
-- **Validación o restricción:** entrada inválida o violación de `UNIQUE`, `CHECK` o clave foránea; no se informa como guardado exitoso.
-- **Fallo de almacenamiento/transacción:** error de apertura, lectura, escritura, migración o commit; la transacción se revierte y se ofrece reintentar sin perder el estado previo.
-- **Registro inexistente:** una operación que requiere una entidad existente devuelve un resultado tipado de no encontrado; las lecturas opcionales siguen usando `null`.
+`upsertByDate` inserta el track si la fecha no existe. Si ya existe el mismo
+contenido devuelve `unchanged`. Cuando el contenido difiere y la política es
+`preserveExisting` devuelve `dateAlreadyExists` sin modificar la base.
+Reemplazar un día requiere `replaceConfirmed` junto con una autorización afirmativa
+emitida por `ActionGuardService`. El track, logs y objetivos se actualizan dentro
+de una transacción.
 
-Las operaciones que escriben varias tablas usan transacciones SQLite. Si falla cualquier paso, se revierte el conjunto completo. La presentación nunca interpreta errores mediante mensajes específicos de SQLite ni hace reintentos que puedan eludir `ActionGuardService`.
+`deleteByDate` y `archive` también exigen una autorización válida del
+`ActionGuardService`. El repositorio comprueba y consume cada autorización una sola
+vez antes de iniciar la mutación. El archivado registra su fecha y conserva el historial.
+`ActionAuditEntry` registra acción, decisión, impacto y hora, sin incluir nombres,
+objetivos u otros datos personales.
+
+Las métricas diarias y mensuales se calculan en `lib/domain/usecases/` con datos ya
+leídos; SQL permanece en `lib/data/`. Las consultas opcionales devuelven
+`null` si no hay track y las colecciones vacías se representan con listas vacías.
+Errores de almacenamiento se encapsulan en `StorageException`; un fallo dentro de
+una transacción revierte el conjunto de cambios.

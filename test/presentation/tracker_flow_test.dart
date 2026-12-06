@@ -188,6 +188,99 @@ void main() {
       isTrue,
     );
   });
+
+  testWidgets('manages recurring habits and requires confirmation to archive', (
+    tester,
+  ) async {
+    await _pumpApp(tester, databaseHelper, actionGuard);
+
+    await tester.tap(find.byKey(const ValueKey('manage-habits')));
+    await tester.pumpAndSettle();
+
+    final originalFirstHabit = (await habits.listActiveFor(
+      DateOnly(2025, 1, 15),
+    )).first;
+    await tester.drag(
+      find.byKey(ValueKey('reorder-habit-${originalFirstHabit.id}')),
+      const Offset(0, 180),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      (await habits.listActiveFor(DateOnly(2025, 1, 15))).first.id,
+      isNot(originalFirstHabit.id),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('create-habit')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('habit-name-input')),
+      'Estirar el cuerpo',
+    );
+    await tester.tap(find.byKey(const ValueKey('save-habit-name')));
+    await tester.pumpAndSettle();
+
+    var stored = (await habits.listOrdered()).singleWhere(
+      (habit) => habit.name == 'Estirar el cuerpo',
+    );
+    await tester.scrollUntilVisible(
+      find.text('Estirar el cuerpo'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Estirar el cuerpo'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.byKey(ValueKey('edit-habit-${stored.id}')),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byKey(ValueKey('edit-habit-${stored.id}')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('habit-name-input')),
+      'Estiramiento diario',
+    );
+    await tester.tap(find.byKey(const ValueKey('save-habit-name')));
+    await tester.pumpAndSettle();
+    stored = (await habits.listOrdered()).singleWhere(
+      (habit) => habit.id == stored.id,
+    );
+    expect(stored.name, 'Estiramiento diario');
+
+    await tester.tap(find.byKey(ValueKey('archive-habit-${stored.id}')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.textContaining('Se conservarán'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('cancel-archive-habit')));
+    await tester.pumpAndSettle();
+    expect(
+      (await habits.listOrdered())
+          .singleWhere((habit) => habit.id == stored.id)
+          .archivedDate,
+      isNull,
+    );
+
+    await tester.tap(find.byKey(ValueKey('archive-habit-${stored.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-archive-habit')));
+    await tester.pumpAndSettle();
+
+    final archived = (await habits.listOrdered()).singleWhere(
+      (habit) => habit.id == stored.id,
+    );
+    expect(archived.archivedDate, '2025-01-15');
+    expect(
+      actionGuard.auditLog
+          .where((entry) => entry.action == ActionGuardService.archiveHabit)
+          .map((entry) => entry.authorized),
+      [false, true],
+    );
+    expect(
+      (await habits.listActiveFor(DateOnly(2025, 1, 15)))
+          .map((habit) => habit.id),
+      isNot(contains(archived.id)),
+    );
+  });
 }
 
 Future<void> _pumpApp(
